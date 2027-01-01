@@ -1,0 +1,193 @@
+import { parseTarget } from './target.js';
+
+// All brokers at once, deduped by id: failover would split nodes into groups that can't see each other.
+// ponytail: free public brokers, no auth, results can be forged. Run your own broker if that matters.
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const BASE = 'tabping-7c41e9/v1', ALL = BASE + '/all';
+const TTL = 180000, JOBS_PER_MIN = 10, COOLDOWN = 10000, MAX_ACTIVE = 3, MAX_NODES_PER_JOB = 100, WAIT = 30000;
+
+const ERRORS = {
+  invalid: 'آدرس درست نیست. نمونه: example.com یا 1.1.1.1',
+  http: 'مرورگر از صفحهٔ HTTPS اجازهٔ تست http:// نمی‌دهد. آدرس را با https بزن.',
+  port: 'فقط پورت‌های 443 و 8443 مجازند.',
+  off: 'برای تست گرفتن باید نود خودت روشن باشد.',
+  private: 'آدرس‌های داخلی و رزروشده قابل تست نیستند.',
+};
+const STATUS = { wait: 'در حال تست…', up: 'پاسخ داد', failed: 'اتصال ناموفق', timeout: 'بی‌پاسخ (تایم‌اوت)', busy: 'نود مشغول است', lost: 'نتیجه نرسید' };
+
+const $ = id => document.getElementById(id);
+const me = crypto.randomUUID().slice(0, 13);
+const nodes = new Map(), seen = new Set(), cooldown = new Map(), running = new Map();
+let country = '', city = '', enabled = localStorage.getItem('node') !== 'off', recent = [], lastHere = 0, done = 0, job = null;
+
+const regions = new Intl.DisplayNames('fa', { type: 'region' });
+const land = c => { try { return c ? regions.of(c) : 'نامشخص'; } catch { return 'نامشخص'; } };
+const place = (c, y) => land(c) + (y ? `، ${y}` : '');
+const okId = s => typeof s === 'string' && /^[\w-]{1,40}$/.test(s);
+const okCountry = s => typeof s === 'string' && /^[A-Z]{2}$/.test(s) ? s : '';
+const okCity = s => typeof s === 'string' && /^[\p{L}\p{M} .,'’()-]{1,40}$/u.test(s) ? s : '';
+const okMs = n => Number.isFinite(n) && n >= 0 && n < 60000 ? Math.round(n) : null;
+
+// ---------- transport
+const clients = BROKERS.map(url => {
+  const c = mqtt.connect(url, { clientId: 'hp-' + crypto.randomUUID().slice(0, 18), keepalive: 120, reconnectPeriod: 5000, queueQoSZero: false });
+  c.on('connect', () => {
+    c.subscribe(job ? [ALL, `${BASE}/r/${job.id}`] : ALL, () => { send(ALL, { t: 'hello' }); here(true); });
+    render();
+  });
+  c.on('close', render);
+  c.on('error', () => {});
+  c.on('message', (topic, buf, packet) => {
+    if (packet.retain || buf.length > 600) return;
+    let m; try { m = JSON.parse(buf.toString()); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    topic === ALL ? onAll(m) : onResult(topic, m);
+  });
+  return c;
+});
+const send = (topic, m) => clients.forEach(c => c.connected && c.publish(topic, JSON.stringify(m)));
+
+function here(force) {
+  if (!enabled || (!force && Date.now() - lastHere < 5000)) return;
+  lastHere = Date.now();
+  nodes.set(me, { c: country, y: city, at: lastHere });
+  send(ALL, { t: 'here', n: me, c: country, y: city });
+  render();
+}
+
+function onAll(m) {
+  if (m.t === 'hello') here();
+  else if (m.t === 'here' && okId(m.n) && (nodes.has(m.n) || nodes.size < 5000)) { nodes.set(m.n, { c: okCountry(m.c), y: okCity(m.y), at: Date.now() }); render(); }
+  else if (m.t === 'bye' && okId(m.n) && m.n !== me) { nodes.delete(m.n); render(); }
+  else if (m.t === 'job') onJob(m);
+}
+
+// ---------- being a node
+const worker = new Worker('probe.js');
+worker.onmessage = ({ data }) => {
+  if (data.tick) {
+    const now = Date.now();
+    for (const [id, n] of nodes) if (now - n.at > TTL) nodes.delete(id);
+    return enabled ? here(true) : render();
+  }
+  const r = running.get(data.id);
+  if (!r) return;
+  running.delete(data.id);
+  done++;
+  reply(data.id, data.status, { ms: data.ms, min: data.min, lost: data.lost });
+  render();
+};
+const reply = (id, s, extra) => send(`${BASE}/r/${id}`, { n: me, c: country, y: city, s, ...extra });
+
+function onJob(m) {
+  // Give to get: only jobs from a node we currently see online.
+  // ponytail: stops casual freeloaders; a custom client can still fake presence, that needs a real server.
+  if (!enabled || !okId(m.id) || !nodes.has(m.n) || seen.has(m.id) || !['ping', 'http'].includes(m.type)) return;
+  seen.add(m.id);
+  if (seen.size > 500) seen.delete(seen.values().next().value);
+  let target; try { target = parseTarget(m.target); } catch { return; }
+  // Bounds the load one click can put on a target, however many nodes are online.
+  if (Math.random() > MAX_NODES_PER_JOB / nodes.size) return;
+
+  const now = Date.now(), host = new URL(target).hostname;
+  recent = recent.filter(t => now - t < 60000);
+  for (const [h, t] of cooldown) if (now - t > COOLDOWN) cooldown.delete(h);
+  if (recent.length >= JOBS_PER_MIN || running.size >= MAX_ACTIVE || cooldown.has(host)) return reply(m.id, 'busy');
+  recent.push(now); cooldown.set(host, now); running.set(m.id, target);
+  reply(m.id, 'wait');
+  worker.postMessage({ id: m.id, type: m.type, target });
+  log(target);
+}
+
+// ---------- asking
+function ask(type, target) {
+  if (job) { clearTimeout(job.timer); clients.forEach(c => c.unsubscribe(`${BASE}/r/${job.id}`)); }
+  const mine = job = { id: crypto.randomUUID(), type, target, rows: new Map() };
+  const m = { t: 'job', n: me, id: mine.id, type, target };
+  // Publish on each broker only once its own result subscription is live; presence first, so every node knows us.
+  clients.forEach(c => c.connected && c.subscribe(`${BASE}/r/${mine.id}`, () => {
+    c.publish(ALL, JSON.stringify({ t: 'here', n: me, c: country, y: city }));
+    c.publish(ALL, JSON.stringify(m));
+  }));
+  mine.timer = setTimeout(() => {
+    for (const r of mine.rows.values()) if (r.s === 'wait') r.s = 'lost';
+    mine.over = true;
+    renderJob();
+  }, WAIT);
+  renderJob();
+}
+
+function onResult(topic, m) {
+  if (!job || job.over || topic !== `${BASE}/r/${job.id}` || !okId(m.n) || !Object.hasOwn(STATUS, m.s)) return;
+  const old = job.rows.get(m.n);
+  if ((old && old.s !== 'wait') || (!old && job.rows.size >= 500)) return;
+  job.rows.set(m.n, { s: m.s, c: okCountry(m.c), y: okCity(m.y), ms: okMs(m.ms), min: okMs(m.min), lost: okMs(m.lost) });
+  renderJob();
+}
+
+// ---------- UI (peer data only ever goes through textContent)
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+
+function render() {
+  const up = clients?.filter(c => c.connected).length ?? 0;
+  $('net').textContent = up ? 'وصل' : 'در حال اتصال…';
+  $('net').className = up ? 'up' : 'wait';
+  $('count').textContent = nodes.size;
+  $('go').disabled = !up || !enabled || $('go').dataset.cool === '1';
+  $('toggle').textContent = enabled ? 'خاموش کردن نود من' : 'روشن کردن نود من';
+  $('mine').textContent = enabled ? `نود تو روشن است · ${place(country, city)} · ${done} تست انجام داده` : 'نود تو خاموش است. تا روشنش نکنی نمی‌توانی تست بگیری.';
+  const by = {};
+  for (const n of nodes.values()) { const p = place(n.c, n.y); by[p] = (by[p] || 0) + 1; }
+  $('places').replaceChildren(...Object.entries(by).sort((a, b) => b[1] - a[1]).map(([p, n]) => el('li', `\u2068${p}\u2069 (${n})`)));
+}
+
+function renderJob() {
+  const rows = [...job.rows], up = rows.filter(([, r]) => r.s === 'up');
+  $('result').hidden = false;
+  $('title').textContent = job.target.replace('https://', '');
+  const waiting = !job.over && (!rows.length || rows.some(([, r]) => r.s === 'wait'));
+  $('sum').textContent = !rows.length ? (job.over ? 'هیچ نودی جواب نداد.' : 'منتظر نودها…')
+    : `${up.length} از ${rows.length} نود پاسخ گرفتند${waiting ? '، بقیه در راه‌اند…' : ''}`;
+  $('rows').replaceChildren(...rows.sort((a, b) => (a[1].ms ?? 1e9) - (b[1].ms ?? 1e9)).map(([id, r]) => {
+    const tr = document.createElement('tr');
+    const ms = r.ms === null || r.s === 'timeout' ? '-' : `${r.ms} ms`;
+    const extra = r.s === 'up' && r.min !== null ? `min ${r.min} ms${r.lost ? ` · lost ${r.lost}/3` : ''}` : '';
+    const who = el('td', place(r.c, r.y) + (id === me ? ' (تو)' : ''));
+    who.append(el('small', id.slice(0, 8), 'ltr'));
+    const time = el('td', ms, 'ltr num');
+    time.append(el('small', extra));
+    tr.append(who, el('td', STATUS[r.s], r.s), time);
+    return tr;
+  }));
+}
+
+function log(target) {
+  $('log').prepend(el('li', target.replace('https://', ''), 'ltr'));
+  while ($('log').children.length > 10) $('log').lastChild.remove();
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  $('err').textContent = enabled ? '' : ERRORS.off;
+  if (!enabled) return;
+  let target; try { target = parseTarget($('target').value); } catch (x) { $('err').textContent = ERRORS[x.message]; return; }
+  ask(new FormData(e.target).get('type'), target);
+  $('go').dataset.cool = '1'; render();
+  setTimeout(() => { $('go').dataset.cool = ''; render(); }, COOLDOWN);
+};
+
+$('toggle').onclick = () => {
+  enabled = !enabled;
+  localStorage.setItem('node', enabled ? 'on' : 'off');
+  if (enabled) here(true); else { nodes.delete(me); send(ALL, { t: 'bye', n: me }); render(); }
+};
+addEventListener('pagehide', () => send(ALL, { t: 'bye', n: me }));
+addEventListener('pageshow', e => e.persisted && here(true));
+
+render();
+// City comes from GeoJS; if it is blocked or down, Cloudflare still gives the country.
+const geo = (url, read) => fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' })
+  .then(r => r.ok ? read(r) : Promise.reject(Error(r.status)));
+geo('https://get.geojs.io/v1/ip/geo.json', r => r.json()).then(g => [g.country_code, g.city])
+  .catch(() => geo('https://cloudflare.com/cdn-cgi/trace', r => r.text()).then(t => [t.match(/^loc=(.*)$/m)?.[1]]))
+  .then(([c, y]) => { country = okCountry(c); city = okCity(y); here(true); }).catch(() => {});
