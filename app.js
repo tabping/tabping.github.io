@@ -7,7 +7,7 @@ const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884
 const BASE = 'tabping-7c41e9/v3', ALL = BASE + '/all';
 const TTL = 180000, JOBS_PER_MIN = 10, COOLDOWN = 10000, MAX_ACTIVE = 3, MAX_NODES_PER_JOB = 100, WAIT = 30000;
 
-const STATUS = ['wait', 'up', 'failed', 'timeout', 'busy', 'lost', 'nx', 'noip', 'nodns'];
+const STATUS = ['wait', 'up', 'failed', 'timeout', 'busy', 'lost', 'nx', 'noip', 'nodns', 'nohttps'];
 
 const $ = id => document.getElementById(id);
 const me = crypto.randomUUID().slice(0, 13);

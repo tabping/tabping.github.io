@@ -47,5 +47,11 @@ onmessage = async ({ data: { id, type, target } }) => {
     const ms = all.filter(x => x.status === 'up').map(x => x.ms).sort((a, b) => a - b);
     r = ms.length ? { status: 'up', ms: ms[ms.length >> 1], min: ms[0], lost: PINGS - ms.length } : all[0];
   }
+  const host = new URL(target).hostname;
+  if (r.status !== 'up' && !/^(\[.*|[\d.]+)$/.test(host)) { // the browser hides the reason, DNS narrows it down
+    const d = (await dns(host)).status;
+    if (d === 'nx' || d === 'noip') r.status = d;
+    else if (d === 'up' && r.status === 'failed') r.status = 'nohttps';
+  }
   postMessage({ id, ...r });
 };
