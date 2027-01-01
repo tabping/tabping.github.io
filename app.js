@@ -60,10 +60,31 @@ function onAll(m) {
   else if (m.t === 'job') onJob(m);
 }
 
+// ---------- self-update: nodes stay open for days, so old tabs must pick up new deploys.
+// GitHub Pages restamps every file on each deploy, so app.js's stamp stands for the whole site.
+const FILES = ['./', 'app.js', 'i18n.js', 'target.js', 'probe.js', 'mqtt.min.js'];
+const stamp = (method, cache) => fetch('app.js', { method, cache })
+  .then(r => r.ok ? (r.headers.get('etag') ?? r.headers.get('last-modified'))?.replace('W/', '') : null).catch(() => null);
+const loaded = stamp('GET', 'force-cache'); // the copy this tab is actually running
+let lastCheck = 0;
+const idle = () => !running.size && (document.hidden || (!job && !$('target').value)); // never wipe results someone is reading
+async function checkUpdate() {
+  const now = Date.now();
+  if (!idle() || now - lastCheck < 300000 || now - (sessionStorage.getItem('reloaded') ?? 0) < 600000) return;
+  lastCheck = now;
+  const [was, is] = [await loaded, await stamp('HEAD', 'no-store')];
+  if (!was || !is || was === is) return;
+  try { await Promise.all(FILES.map(f => fetch(f, { cache: 'reload' }).then(r => { if (!r.ok) throw Error(r.status); }))); } catch { return; }
+  if (!idle()) { lastCheck = 0; return; }
+  sessionStorage.setItem('reloaded', now);
+  location.reload();
+}
+
 // ---------- being a node
 const worker = new Worker('probe.js');
 worker.onmessage = ({ data }) => {
   if (data.tick) {
+    checkUpdate();
     const now = Date.now();
     for (const [id, n] of nodes) if (now - n.at > TTL) nodes.delete(id);
     return enabled ? here(true) : render();
