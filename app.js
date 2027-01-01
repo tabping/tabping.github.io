@@ -222,9 +222,21 @@ function setLang(l) {
 $('lang').append(...Object.entries(LANGS).map(([v, name]) => new Option(name, v, false, v === lang)));
 $('lang').onchange = e => { localStorage.setItem('lang', e.target.value); setLang(e.target.value); };
 setLang(lang);
-// City comes from GeoJS; if it is blocked or down, Cloudflare still gives the country.
+// GeoJS has no city for many Iranian networks, so ipwho.is fills in; Cloudflare gives the country if both are blocked.
 const geo = (url, read) => fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' })
   .then(r => r.ok ? read(r) : Promise.reject(Error(r.status)));
-geo('https://get.geojs.io/v1/ip/geo.json', r => r.json()).then(g => [g.country_code, g.city])
-  .catch(() => geo('https://cloudflare.com/cdn-cgi/trace', r => r.text()).then(x => [x.match(/^loc=(.*)$/m)?.[1]]))
-  .then(([c, y]) => { country = okCountry(c); city = okCity(y); here(true); }).catch(() => {});
+(async () => {
+  for (const [url, read] of [
+    ['https://get.geojs.io/v1/ip/geo.json', r => r.json()],
+    ['https://ipwho.is/', r => r.json()],
+    ['https://cloudflare.com/cdn-cgi/trace', async r => ({ country_code: (await r.text()).match(/^loc=(.*)$/m)?.[1] })],
+  ]) {
+    if (country && (city || url.includes('cloudflare'))) break;
+    try {
+      const g = await geo(url, read);
+      country ||= okCountry(g.country_code);
+      if (g.country_code === country) city = okCity(g.city);
+      here(true);
+    } catch {}
+  }
+})();
