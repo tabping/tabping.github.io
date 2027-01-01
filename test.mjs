@@ -13,4 +13,6 @@ const bad = { private: ['127.0.0.1', '127.1', '0x7f000001', '2130706433', '0177.
   invalid: ['', 'https://', 'https://u:p@example.com', 'ftp://example.com', 'a b.com', 'x'.repeat(300)] };
 for (const [why, list] of Object.entries(bad)) for (const i of list)
   assert.throws(() => p(i), e => e.message === why || (i.startsWith('ftp') && e instanceof Error), `${i} should be ${why}`);
+import { LANGS, T } from './i18n.js';
+for (const l of Object.keys(LANGS)) assert.deepEqual(Object.keys(T[l]).sort(), Object.keys(T.en).sort(), 'missing strings: ' + l);
 console.log('ok');

@@ -1,74 +1,101 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' https: wss:; worker-src 'self' blob:; img-src data:; base-uri 'none'; form-action 'none'">
-<title>TabPing: تست سایت از مرورگر بقیه</title>
-<meta name="description" content="هر کس این صفحه را باز کند یک نود تست می‌شود.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self' https: wss:; worker-src 'self' blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>TabPing</title>
+<meta name="description" content="Test a site from other people's browsers. Every open tab is a node.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%230b7a5b'/></svg>">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4f6f3,#121715);--card:light-dark(#fff,#1b2220);--ink:light-dark(#17211d,#e6ece9);--dim:light-dark(#5a6761,#9aa8a2);--line:light-dark(#d9dfdb,#2f3a36);--go:light-dark(#0b6b50,#3fc79a);--onGo:light-dark(#fff,#08261c);--bad:light-dark(#b3261e,#ff8f85);--warn:light-dark(#8a5a00,#e9b44c)}
+/* Chrome on Windows has no flag emoji */
+@font-face{font-family:Flags;src:url(flags.woff2) format("woff2");unicode-range:U+1F1E6-1F1FF;font-display:swap}
+@font-face{font-family:Vazirmatn;src:url(vazirmatn.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark;
+--ink:light-dark(#0e211d,#eef7f4);--dim:light-dark(#3a514b,#b4c9c3);--line:light-dark(#0e211d1f,#ffffff24);
+--glass:light-dark(#ffffff8c,#0f262399);--field:light-dark(#ffffffa6,#06151380);
+--shine:light-dark(#fff,#ffffff80);--edge:light-dark(#ffffffb3,#ffffff2e);--drop:light-dark(#0c3b3526,#0006);
+--go:light-dark(#075e48,#62e0b5);--onGo:light-dark(#fff,#05231a);--bad:light-dark(#9c1710,#ffaaa2);--warn:light-dark(#6b4500,#f5c978)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 Vazirmatn,"Segoe UI",Tahoma,sans-serif}
-main{max-width:760px;margin:auto;padding:32px 16px 64px;display:grid;gap:20px}
-h1{margin:0;font-size:1.9rem;line-height:1.3}h2{margin:0;font-size:1.1rem}p{margin:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.75 Flags,Vazirmatn,system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:
+radial-gradient(38rem 30rem at 12% 8%,light-dark(#5fd6b0,#0f7a62),transparent 70%),
+radial-gradient(34rem 34rem at 92% 30%,light-dark(#7cc4f5,#1c4f8a),transparent 70%),
+radial-gradient(36rem 28rem at 30% 95%,light-dark(#ffd08a,#7a4a1c),transparent 70%),
+light-dark(#dcefe9,#081614)}
+main{max-width:780px;margin:auto;padding:28px 16px 64px;display:grid;gap:18px}
+h1{margin:0;font-size:2.2rem;line-height:1.2;font-weight:800}h2{margin:0;font-size:1.15rem}p{margin:0}
 .dim,small{color:var(--dim)}small{display:block;font-size:.8rem}
-section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
-form{display:grid;gap:12px}.row{display:flex;gap:10px;flex-wrap:wrap}
-input[type=text]{flex:1 1 220px;min-width:0;direction:ltr;text-align:left;font:inherit;padding:10px 14px;border:1px solid var(--dim);border-radius:8px;background:var(--bg);color:inherit}
-button{font:inherit;padding:10px 20px;border-radius:8px;border:1px solid var(--dim);background:none;color:inherit;cursor:pointer}
-#go{background:var(--go);color:var(--onGo);border-color:transparent;font-weight:700}button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-label{display:inline-flex;gap:6px;align-items:center;margin-inline-end:16px}input[type=radio]{accent-color:var(--go)}
-ul{list-style:none;margin:0;padding:0}#places{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim)}
-table{width:100%;border-collapse:collapse;margin-top:10px}th{text-align:start;color:var(--dim);font-weight:400;font-size:.85rem}
-td,th{padding:8px 4px;border-top:1px solid var(--line);vertical-align:top}thead th{border:0}
-.ltr{direction:ltr;text-align:right;overflow-wrap:anywhere}#title{direction:ltr;text-align:right;overflow-wrap:anywhere}.num{font-variant-numeric:tabular-nums}
-.up{color:var(--go)}.failed,.timeout,#err{color:var(--bad)}.wait,.busy,.lost{color:var(--warn)}
-#err:empty{display:none}.node{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.glass{position:relative;isolation:isolate;border-radius:28px;padding:20px;box-shadow:0 12px 36px var(--drop)}
+.glass::before,.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1}
+.glass::before{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);
+box-shadow:inset 0 14px 24px -18px var(--shine),inset 0 -14px 24px -20px var(--shine)}
+/* specular rim: bright where light enters and leaves, faint in between */
+.glass::after{padding:1.5px;background:conic-gradient(from 315deg,var(--shine),var(--edge) 12%,transparent 28%,var(--edge) 42%,var(--shine) 50%,var(--edge) 62%,transparent 78%,var(--edge) 90%,var(--shine));-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+header{display:flex;justify-content:space-between;align-items:start;gap:16px}
+form{display:grid;gap:14px}.row{display:flex;gap:10px;flex-wrap:wrap}
+input[type=text],select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:999px;background:var(--field);padding:10px 20px;min-height:48px}
+input[type=text]{flex:1 1 220px;min-width:0;direction:ltr}input::placeholder{color:var(--dim);opacity:1}
+select{padding-inline:14px}option{color:CanvasText;background:Canvas}
+button{cursor:pointer;box-shadow:inset 0 1px 1px var(--edge)}button:active{transform:scale(.97)}
+#go{background:var(--go);color:var(--onGo);border-color:transparent;font-weight:700;padding-inline:30px}button:disabled{opacity:.5;cursor:default;transform:none}
+:focus-visible,.seg label:has(:focus-visible){outline:3px solid var(--go);outline-offset:2px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:26px;background:var(--field);border:1px solid var(--line);justify-self:start}
+.seg label{padding:6px 18px;border-radius:999px;cursor:pointer}.seg input{position:absolute;opacity:0}
+.seg label:has(:checked){background:light-dark(#fff,#ffffff2b);box-shadow:0 2px 8px var(--drop),inset 0 1px 1px var(--edge);font-weight:600}
+.from{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+ul{list-style:none;margin:0;padding:0}#places{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#places:empty{display:none}
+#places li{padding:2px 14px;border-radius:999px;background:var(--field);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;margin:10px 0}th{text-align:start;color:var(--dim);font-weight:400;font-size:.85rem}
+td,th{padding:9px 4px;vertical-align:top}td{border-top:1px solid var(--line)}
+.ltr{direction:ltr;overflow-wrap:anywhere}[dir=rtl] .ltr{text-align:right}.num{font-variant-numeric:tabular-nums}
+#count{font-size:1.5rem}.up{color:var(--go)}.failed,.timeout,#err{color:var(--bad)}.wait,.busy,.lost{color:var(--warn)}
+#err:empty{display:none}.node{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.node p{flex:1 1 260px}
+summary{cursor:pointer;margin-top:10px}
+@media(prefers-reduced-transparency:reduce){.glass::before{background:light-dark(#fff,#10221f);backdrop-filter:none}.glass::after{display:none}}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <h1 dir="ltr" style="text-align:right">TabPing</h1>
-  <p>آدرس بده؛ مرورگر همهٔ کسانی که الان این صفحه را باز دارند تستش می‌کند.</p>
+  <div><h1>TabPing</h1><p data-t="tagline"></p></div>
+  <select id="lang" data-label="language"></select>
 </header>
 
-<section>
+<section class="glass">
   <form id="form">
     <div class="row">
-      <input type="text" id="target" aria-label="دامنه یا آی‌پی" placeholder="example.com / 1.1.1.1" maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-      <button id="go" disabled>تست کن</button>
+      <input type="text" id="target" data-label="addr" placeholder="example.com / 1.1.1.1" maxlength="255" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button id="go" data-t="go" disabled></button>
     </div>
-    <div>
-      <label><input type="radio" name="type" value="ping" checked> پینگ (تأخیر HTTPS)</label>
-      <label><input type="radio" name="type" value="http"> تست HTTP</label>
+    <div class="seg">
+      <label><input type="radio" name="type" value="ping" checked><span data-t="ping"></span></label>
+      <label><input type="radio" name="type" value="http"><span data-t="http"></span></label>
     </div>
+    <div class="from"><span class="dim" data-t="from"></span><div class="seg" id="countries" role="group" data-label="from"></div></div>
     <p id="err" role="alert"></p>
   </form>
 </section>
 
-<section id="result" hidden>
-  <h2 id="title"></h2>
+<section class="glass" id="result" hidden>
+  <h2 id="title" class="ltr"></h2>
   <p id="sum" aria-live="polite"></p>
   <table>
-    <thead><tr><th>نود</th><th>وضعیت</th><th>زمان</th></tr></thead>
+    <thead><tr><th data-t="node"></th><th data-t="state"></th><th data-t="time"></th></tr></thead>
     <tbody id="rows"></tbody>
   </table>
-  <small>«اتصال ناموفق» یعنی مرورگر خطا گرفت ولی دلیلش را نمی‌گوید: گواهی نامعتبر، پورت بسته، خطای DNS، فیلترینگ یا افزونهٔ مسدودکننده. آی‌پی بدون گواهی معتبر هم همین را نشان می‌دهد، حتی اگر روشن باشد.</small>
+  <small data-t="failNote"></small>
 </section>
 
-<section>
-  <p><strong id="count" class="num">0</strong> نود آنلاین · <span id="net" class="wait">در حال اتصال…</span></p>
+<section class="glass">
+  <p><strong id="count" class="num">0</strong> <span data-t="online"></span> · <span id="net" class="wait"></span></p>
   <ul id="places"></ul>
 </section>
 
-<section>
+<section class="glass">
   <div class="node"><p id="mine"></p><button id="toggle" type="button"></button></div>
-  <p class="dim">تا وقتی این تب باز است، مرورگر تو به سایت‌هایی که بقیه وارد می‌کنند درخواست می‌فرستد و آن سایت‌ها آی‌پی تو را می‌بینند؛ پس اگر کسی آدرس سرور خودش را بدهد، آی‌پی تو در لاگش می‌افتد. در خود این صفحه بقیه فقط کشور و شهر تقریبی‌ات را می‌بینند که از روی آی‌پی با سرویس GeoJS پیدا می‌شود. هر وقت خواستی خاموشش کن، ولی تا خاموش است خودت هم نمی‌توانی تست بگیری.</p>
-  <details><summary>آخرین آدرس‌هایی که مرورگر تو تست کرد</summary><ul id="log"></ul></details>
+  <p class="dim" data-t="privacy"></p>
+  <details><summary data-t="logTitle"></summary><ul id="log"></ul></details>
 </section>
 </main>
 <script src="mqtt.min.js"></script>

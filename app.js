@@ -1,28 +1,25 @@
 import { parseTarget } from './target.js';
+import { LANGS, T } from './i18n.js';
 
 // All brokers at once, deduped by id: failover would split nodes into groups that can't see each other.
 // ponytail: free public brokers, no auth, results can be forged. Run your own broker if that matters.
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
-const BASE = 'tabping-7c41e9/v1', ALL = BASE + '/all';
+const BASE = 'tabping-7c41e9/v3', ALL = BASE + '/all';
 const TTL = 180000, JOBS_PER_MIN = 10, COOLDOWN = 10000, MAX_ACTIVE = 3, MAX_NODES_PER_JOB = 100, WAIT = 30000;
 
-const ERRORS = {
-  invalid: 'آدرس درست نیست. نمونه: example.com یا 1.1.1.1',
-  http: 'مرورگر از صفحهٔ HTTPS اجازهٔ تست http:// نمی‌دهد. آدرس را با https بزن.',
-  port: 'فقط پورت‌های 443 و 8443 مجازند.',
-  off: 'برای تست گرفتن باید نود خودت روشن باشد.',
-  private: 'آدرس‌های داخلی و رزروشده قابل تست نیستند.',
-};
-const STATUS = { wait: 'در حال تست…', up: 'پاسخ داد', failed: 'اتصال ناموفق', timeout: 'بی‌پاسخ (تایم‌اوت)', busy: 'نود مشغول است', lost: 'نتیجه نرسید' };
+const STATUS = ['wait', 'up', 'failed', 'timeout', 'busy', 'lost'];
 
 const $ = id => document.getElementById(id);
 const me = crypto.randomUUID().slice(0, 13);
+const picked = new Set(); // countries to test from, empty = all
 const nodes = new Map(), seen = new Set(), cooldown = new Map(), running = new Map();
-let country = '', city = '', enabled = localStorage.getItem('node') !== 'off', recent = [], lastHere = 0, done = 0, job = null;
+let country = '', city = '', err = '', enabled = localStorage.getItem('node') !== 'off', recent = [], lastHere = 0, done = 0, job = null;
 
-const regions = new Intl.DisplayNames('fa', { type: 'region' });
-const land = c => { try { return c ? regions.of(c) : 'نامشخص'; } catch { return 'نامشخص'; } };
-const place = (c, y) => land(c) + (y ? `، ${y}` : '');
+let lang = [localStorage.getItem('lang'), ...navigator.languages.map(l => l.slice(0, 2))].find(l => Object.hasOwn(LANGS, l)) || 'en';
+let t = T[lang], regions;
+const flag = c => String.fromCodePoint(...[...c].map(x => 0x1F1A5 + x.charCodeAt(0)));
+const land = c => { try { return c ? `${flag(c)} ${regions.of(c)}` : t.unknown; } catch { return t.unknown; } };
+const place = (c, y) => land(c) + (y ? t.sep + y : '');
 const okId = s => typeof s === 'string' && /^[\w-]{1,40}$/.test(s);
 const okCountry = s => typeof s === 'string' && /^[A-Z]{2}$/.test(s) ? s : '';
 const okCity = s => typeof s === 'string' && /^[\p{L}\p{M} .,'’()-]{1,40}$/u.test(s) ? s : '';
@@ -86,8 +83,11 @@ function onJob(m) {
   seen.add(m.id);
   if (seen.size > 500) seen.delete(seen.values().next().value);
   let target; try { target = parseTarget(m.target); } catch { return; }
+  const only = Array.isArray(m.cc) ? m.cc.slice(0, 50).filter(okCountry) : [];
+  if (m.cc !== undefined && !only.includes(country)) return;
+  const pool = only.length ? [...nodes.values()].filter(n => only.includes(n.c)).length : nodes.size;
   // Bounds the load one click can put on a target, however many nodes are online.
-  if (Math.random() > MAX_NODES_PER_JOB / nodes.size) return;
+  if (Math.random() > MAX_NODES_PER_JOB / pool) return;
 
   const now = Date.now(), host = new URL(target).hostname;
   recent = recent.filter(t => now - t < 60000);
@@ -103,7 +103,7 @@ function onJob(m) {
 function ask(type, target) {
   if (job) { clearTimeout(job.timer); clients.forEach(c => c.unsubscribe(`${BASE}/r/${job.id}`)); }
   const mine = job = { id: crypto.randomUUID(), type, target, rows: new Map() };
-  const m = { t: 'job', n: me, id: mine.id, type, target };
+  const m = { t: 'job', n: me, id: mine.id, type, target, cc: picked.size ? [...picked].slice(0, 50) : undefined };
   // Publish on each broker only once its own result subscription is live; presence first, so every node knows us.
   clients.forEach(c => c.connected && c.subscribe(`${BASE}/r/${mine.id}`, () => {
     c.publish(ALL, JSON.stringify({ t: 'here', n: me, c: country, y: city }));
@@ -118,7 +118,7 @@ function ask(type, target) {
 }
 
 function onResult(topic, m) {
-  if (!job || job.over || topic !== `${BASE}/r/${job.id}` || !okId(m.n) || !Object.hasOwn(STATUS, m.s)) return;
+  if (!job || job.over || topic !== `${BASE}/r/${job.id}` || !okId(m.n) || !STATUS.includes(m.s)) return;
   const old = job.rows.get(m.n);
   if ((old && old.s !== 'wait') || (!old && job.rows.size >= 500)) return;
   job.rows.set(m.n, { s: m.s, c: okCountry(m.c), y: okCity(m.y), ms: okMs(m.ms), min: okMs(m.min), lost: okMs(m.lost) });
@@ -130,33 +130,57 @@ const el = (tag, text, cls) => { const e = document.createElement(tag); e.textCo
 
 function render() {
   const up = clients?.filter(c => c.connected).length ?? 0;
-  $('net').textContent = up ? 'وصل' : 'در حال اتصال…';
+  $('net').textContent = up ? t.connected : t.connecting;
   $('net').className = up ? 'up' : 'wait';
   $('count').textContent = nodes.size;
   $('go').disabled = !up || !enabled || $('go').dataset.cool === '1';
-  $('toggle').textContent = enabled ? 'خاموش کردن نود من' : 'روشن کردن نود من';
-  $('mine').textContent = enabled ? `نود تو روشن است · ${place(country, city)} · ${done} تست انجام داده` : 'نود تو خاموش است. تا روشنش نکنی نمی‌توانی تست بگیری.';
+  $('toggle').textContent = enabled ? t.off : t.on;
+  $('mine').textContent = enabled ? [t.nodeOn, place(country, city), t.done(done)].filter(Boolean).join(' · ') : t.nodeOff;
+  $('err').textContent = err && t['e_' + err];
+  renderCountries();
   const by = {};
   for (const n of nodes.values()) { const p = place(n.c, n.y); by[p] = (by[p] || 0) + 1; }
   $('places').replaceChildren(...Object.entries(by).sort((a, b) => b[1] - a[1]).map(([p, n]) => el('li', `\u2068${p}\u2069 (${n})`)));
 }
+
+let chipKey = '';
+function renderCountries() {
+  const by = new Map([...picked].map(c => [c, 0]));
+  for (const n of nodes.values()) if (n.c) by.set(n.c, (by.get(n.c) || 0) + 1);
+  const list = [...by].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const key = lang + [...picked] + '|' + list;
+  if (key === chipKey) return;
+  chipKey = key;
+  const focused = $('countries').contains(document.activeElement) ? document.activeElement.value : null;
+  const chip = (value, text, checked) => {
+    const label = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.value = value; box.checked = checked;
+    label.append(box, el('span', text));
+    return label;
+  };
+  $('countries').replaceChildren(chip('', t.all, !picked.size), ...list.map(([c, n]) => chip(c, `${land(c)} (${n})`, picked.has(c))));
+  if (focused !== null) [...$('countries').querySelectorAll('input')].find(b => b.value === focused)?.focus();
+}
+$('countries').onchange = ({ target: b }) => {
+  if (!b.value) picked.clear(); else if (b.checked) picked.add(b.value); else picked.delete(b.value);
+  chipKey = ''; renderCountries();
+};
 
 function renderJob() {
   const rows = [...job.rows], up = rows.filter(([, r]) => r.s === 'up');
   $('result').hidden = false;
   $('title').textContent = job.target.replace('https://', '');
   const waiting = !job.over && (!rows.length || rows.some(([, r]) => r.s === 'wait'));
-  $('sum').textContent = !rows.length ? (job.over ? 'هیچ نودی جواب نداد.' : 'منتظر نودها…')
-    : `${up.length} از ${rows.length} نود پاسخ گرفتند${waiting ? '، بقیه در راه‌اند…' : ''}`;
+  $('sum').textContent = !rows.length ? (job.over ? t.none : t.waiting) : t.sum(up.length, rows.length) + (waiting ? t.more : '');
   $('rows').replaceChildren(...rows.sort((a, b) => (a[1].ms ?? 1e9) - (b[1].ms ?? 1e9)).map(([id, r]) => {
     const tr = document.createElement('tr');
     const ms = r.ms === null || r.s === 'timeout' ? '-' : `${r.ms} ms`;
     const extra = r.s === 'up' && r.min !== null ? `min ${r.min} ms${r.lost ? ` · lost ${r.lost}/3` : ''}` : '';
-    const who = el('td', place(r.c, r.y) + (id === me ? ' (تو)' : ''));
+    const who = el('td', place(r.c, r.y) + (id === me ? ` (${t.you})` : ''));
     who.append(el('small', id.slice(0, 8), 'ltr'));
     const time = el('td', ms, 'ltr num');
     time.append(el('small', extra));
-    tr.append(who, el('td', STATUS[r.s], r.s), time);
+    tr.append(who, el('td', t['s_' + r.s], r.s), time);
     return tr;
   }));
 }
@@ -168,26 +192,39 @@ function log(target) {
 
 $('form').onsubmit = e => {
   e.preventDefault();
-  $('err').textContent = enabled ? '' : ERRORS.off;
-  if (!enabled) return;
-  let target; try { target = parseTarget($('target').value); } catch (x) { $('err').textContent = ERRORS[x.message]; return; }
+  err = enabled ? '' : 'off';
+  let target; if (enabled) try { target = parseTarget($('target').value); } catch (x) { err = x.message; }
+  render();
+  if (err) return;
   ask(new FormData(e.target).get('type'), target);
   $('go').dataset.cool = '1'; render();
   setTimeout(() => { $('go').dataset.cool = ''; render(); }, COOLDOWN);
 };
 
 $('toggle').onclick = () => {
-  enabled = !enabled;
+  enabled = !enabled; err = '';
   localStorage.setItem('node', enabled ? 'on' : 'off');
   if (enabled) here(true); else { nodes.delete(me); send(ALL, { t: 'bye', n: me }); render(); }
 };
 addEventListener('pagehide', () => send(ALL, { t: 'bye', n: me }));
 addEventListener('pageshow', e => e.persisted && here(true));
 
-render();
+function setLang(l) {
+  lang = l; t = T[l];
+  regions = new Intl.DisplayNames(l, { type: 'region' });
+  document.documentElement.lang = l;
+  document.documentElement.dir = l === 'fa' ? 'rtl' : 'ltr';
+  document.title = t.pageTitle;
+  for (const e of document.querySelectorAll('[data-t]')) e.textContent = t[e.dataset.t];
+  for (const e of document.querySelectorAll('[data-label]')) e.setAttribute('aria-label', t[e.dataset.label]);
+  render(); if (job) renderJob();
+}
+$('lang').append(...Object.entries(LANGS).map(([v, name]) => new Option(name, v, false, v === lang)));
+$('lang').onchange = e => { localStorage.setItem('lang', e.target.value); setLang(e.target.value); };
+setLang(lang);
 // City comes from GeoJS; if it is blocked or down, Cloudflare still gives the country.
 const geo = (url, read) => fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' })
   .then(r => r.ok ? read(r) : Promise.reject(Error(r.status)));
 geo('https://get.geojs.io/v1/ip/geo.json', r => r.json()).then(g => [g.country_code, g.city])
-  .catch(() => geo('https://cloudflare.com/cdn-cgi/trace', r => r.text()).then(t => [t.match(/^loc=(.*)$/m)?.[1]]))
+  .catch(() => geo('https://cloudflare.com/cdn-cgi/trace', r => r.text()).then(x => [x.match(/^loc=(.*)$/m)?.[1]]))
   .then(([c, y]) => { country = okCountry(c); city = okCity(y); here(true); }).catch(() => {});

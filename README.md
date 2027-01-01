@@ -4,6 +4,8 @@
 
 هر کس این صفحه را در مرورگرش باز کند یک نود می‌شود. یک نفر آدرس می‌دهد، همهٔ نودهای آنلاین تستش می‌کنند و نتیجه‌ها کنار هم نشان داده می‌شود. سایت کاملاً استاتیک است و روی GitHub Pages اجرا می‌شود.
 
+تست‌گیرنده می‌تواند یک یا چند کشور را انتخاب کند تا فقط نودهای همان‌ها تست کنند.
+
 ## محدودیت‌ها
 
 - **پینگ واقعی (ICMP) از داخل صفحهٔ وب ممکن نیست.** «پینگ» اینجا میانهٔ تأخیر سه درخواست HTTPS است.
@@ -35,3 +37,6 @@ node test.mjs
 ```
 
 `mqtt.min.js`: [MQTT.js](https://github.com/mqttjs/MQTT.js) 5.18.1, MIT
+`vazirmatn.woff2`: [Vazirmatn](https://github.com/rastikerdar/vazirmatn), OFL 1.1
+
+`flags.woff2`: [Twemoji](https://github.com/twitter/twemoji) country flags (CC-BY 4.0), from [country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill)
