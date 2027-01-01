@@ -7,7 +7,7 @@ const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884
 const BASE = 'tabping-7c41e9/v3', ALL = BASE + '/all';
 const TTL = 180000, JOBS_PER_MIN = 10, COOLDOWN = 10000, MAX_ACTIVE = 3, MAX_NODES_PER_JOB = 100, WAIT = 30000;
 
-const STATUS = ['wait', 'up', 'failed', 'timeout', 'busy', 'lost'];
+const STATUS = ['wait', 'up', 'failed', 'timeout', 'busy', 'lost', 'nx', 'noip', 'nodns'];
 
 const $ = id => document.getElementById(id);
 const me = crypto.randomUUID().slice(0, 13);
@@ -23,6 +23,7 @@ const place = (c, y) => land(c) + (y ? t.sep + y : '');
 const okId = s => typeof s === 'string' && /^[\w-]{1,40}$/.test(s);
 const okCountry = s => typeof s === 'string' && /^[A-Z]{2}$/.test(s) ? s : '';
 const okCity = s => typeof s === 'string' && /^[\p{L}\p{M} .,'’()-]{1,40}$/u.test(s) ? s : '';
+const okIp = s => typeof s === 'string' && s.length < 46 && /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:.]*)$/i.test(s);
 const okMs = n => Number.isFinite(n) && n >= 0 && n < 60000 ? Math.round(n) : null;
 
 // ---------- transport
@@ -71,7 +72,7 @@ worker.onmessage = ({ data }) => {
   if (!r) return;
   running.delete(data.id);
   done++;
-  reply(data.id, data.status, { ms: data.ms, min: data.min, lost: data.lost });
+  reply(data.id, data.status, { ms: data.ms, min: data.min, lost: data.lost, ips: data.ips, via: data.via });
   render();
 };
 const reply = (id, s, extra) => send(`${BASE}/r/${id}`, { n: me, c: country, y: city, s, ...extra });
@@ -79,7 +80,7 @@ const reply = (id, s, extra) => send(`${BASE}/r/${id}`, { n: me, c: country, y: 
 function onJob(m) {
   // Give to get: only jobs from a node we currently see online.
   // ponytail: stops casual freeloaders; a custom client can still fake presence, that needs a real server.
-  if (!enabled || !okId(m.id) || !nodes.has(m.n) || seen.has(m.id) || !['ping', 'http'].includes(m.type)) return;
+  if (!enabled || !okId(m.id) || !nodes.has(m.n) || seen.has(m.id) || !['ping', 'http', 'dns'].includes(m.type)) return;
   seen.add(m.id);
   if (seen.size > 500) seen.delete(seen.values().next().value);
   let target; try { target = parseTarget(m.target); } catch { return; }
@@ -121,7 +122,8 @@ function onResult(topic, m) {
   if (!job || job.over || topic !== `${BASE}/r/${job.id}` || !okId(m.n) || !STATUS.includes(m.s)) return;
   const old = job.rows.get(m.n);
   if ((old && old.s !== 'wait') || (!old && job.rows.size >= 500)) return;
-  job.rows.set(m.n, { s: m.s, c: okCountry(m.c), y: okCity(m.y), ms: okMs(m.ms), min: okMs(m.min), lost: okMs(m.lost) });
+  job.rows.set(m.n, { s: m.s, c: okCountry(m.c), y: okCity(m.y), ms: okMs(m.ms), min: okMs(m.min), lost: okMs(m.lost),
+    ips: Array.isArray(m.ips) ? m.ips.slice(0, 7).filter(okIp) : [], via: ['Cloudflare', 'Google', 'AliDNS'].includes(m.via) ? m.via : '' });
   renderJob();
 }
 
@@ -140,7 +142,7 @@ function render() {
   renderCountries();
   const by = {};
   for (const n of nodes.values()) { const p = place(n.c, n.y); by[p] = (by[p] || 0) + 1; }
-  $('places').replaceChildren(...Object.entries(by).sort((a, b) => b[1] - a[1]).map(([p, n]) => el('li', `\u2068${p}\u2069 (${n})`)));
+  $('places').replaceChildren(...Object.entries(by).sort((a, b) => b[1] - a[1]).map(([p, n]) => el('li', `${lang === 'fa' ? '\u2067' : '\u2066'}${p}\u2069 (${n})`)));
 }
 
 let chipKey = '';
@@ -172,6 +174,7 @@ function renderJob() {
   $('title').textContent = job.target.replace('https://', '');
   const waiting = !job.over && (!rows.length || rows.some(([, r]) => r.s === 'wait'));
   $('sum').textContent = !rows.length ? (job.over ? t.none : t.waiting) : t.sum(up.length, rows.length) + (waiting ? t.more : '');
+  $('note').textContent = job.type === 'dns' ? t.dnsNote : t.failNote;
   $('rows').replaceChildren(...rows.sort((a, b) => (a[1].ms ?? 1e9) - (b[1].ms ?? 1e9)).map(([id, r]) => {
     const tr = document.createElement('tr');
     const ms = r.ms === null || r.s === 'timeout' ? '-' : `${r.ms} ms`;
@@ -180,7 +183,10 @@ function renderJob() {
     who.append(el('small', id.slice(0, 8), 'ltr'));
     const time = el('td', ms, 'ltr num');
     time.append(el('small', extra));
-    tr.append(who, el('td', t['s_' + r.s], r.s), time);
+    const state = el('td', t['s_' + (job.type === 'dns' && r.s === 'up' ? 'found' : r.s)], r.s);
+    for (const x of r.ips) state.append(el('small', x, 'ltr'));
+    if (r.via) time.append(el('small', r.via));
+    tr.append(who, state, time);
     return tr;
   }));
 }
@@ -194,9 +200,11 @@ $('form').onsubmit = e => {
   e.preventDefault();
   err = enabled ? '' : 'off';
   let target; if (enabled) try { target = parseTarget($('target').value); } catch (x) { err = x.message; }
+  const type = new FormData(e.target).get('type');
+  if (!err && type === 'dns' && /^(\[.*|[\d.]+)$/.test(new URL(target).hostname)) err = 'dnsIp';
   render();
   if (err) return;
-  ask(new FormData(e.target).get('type'), target);
+  ask(type, target);
   $('go').dataset.cool = '1'; render();
   setTimeout(() => { $('go').dataset.cool = ''; render(); }, COOLDOWN);
 };

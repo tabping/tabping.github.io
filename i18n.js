@@ -1,6 +1,7 @@
 export const LANGS = { en: 'English', fa: 'فارسی', ru: 'Русский', zh: '中文' };
 export const T = {
   en: {
+    dns: 'DNS lookup', s_found: 'Found', s_nx: 'Domain doesn’t exist', s_noip: 'No IP for this domain', s_nodns: 'No DNS answer', e_dnsIp: 'DNS lookup needs a domain name, not an IP.', dnsNote: 'Each node asks Cloudflare, Google and AliDNS over HTTPS from its own connection, and the first answer is shown. Browsers can’t see the DNS of the person’s own internet provider, so this doesn’t detect DNS filtering by that provider. “No DNS answer” means none of the three could be reached.',
     from: 'From', all: 'All countries',
     pageTitle: 'TabPing: test a site from other people’s browsers',
     tagline: 'Enter an address. Everyone who has this page open tests it from their own browser.',
@@ -17,6 +18,7 @@ export const T = {
     e_port: 'Only ports 443 and 8443 are allowed.', e_private: 'Private and reserved addresses can’t be tested.', e_off: 'Your own node must be on to run tests.',
   },
   fa: {
+    dns: 'ریزالو DNS', s_found: 'پیدا شد', s_nx: 'دامنه وجود ندارد', s_noip: 'دامنه آی‌پی ندارد', s_nodns: 'DNS جواب نداد', e_dnsIp: 'برای DNS باید دامنه بزنی، نه آی‌پی.', dnsNote: 'هر نود از اینترنت خودش با HTTPS از Cloudflare و Google و AliDNS می‌پرسد و اولین جواب نشان داده می‌شود. مرورگر DNS اینترنت خود کاربر را نمی‌بیند، پس دستکاری DNS توسط آن اینترنت اینجا معلوم نمی‌شود. «DNS جواب نداد» یعنی هیچ‌کدام از این سه در دسترس نبود.',
     from: 'از کشور', all: 'همهٔ کشورها',
     pageTitle: 'TabPing: تست سایت از مرورگر بقیه',
     tagline: 'آدرس بده؛ هر کسی که الان این صفحه را باز دارد، از مرورگر خودش تستش می‌کند.',
@@ -33,6 +35,7 @@ export const T = {
     e_port: 'فقط پورت‌های 443 و 8443 مجازند.', e_private: 'آدرس‌های داخلی و رزروشده قابل تست نیستند.', e_off: 'برای تست گرفتن باید نود خودت روشن باشد.',
   },
   ru: {
+    dns: 'DNS-запрос', s_found: 'Найдено', s_nx: 'Домен не существует', s_noip: 'У домена нет IP', s_nodns: 'DNS не ответил', e_dnsIp: 'Для DNS-запроса нужен домен, а не IP.', dnsNote: 'Каждый узел со своего подключения запрашивает Cloudflare, Google и AliDNS по HTTPS, показан первый ответ. Браузер не видит DNS провайдера пользователя, поэтому подмена DNS провайдером здесь не обнаружится. «DNS не ответил» значит, что все три сервера недоступны.',
     from: 'Откуда', all: 'Все страны',
     pageTitle: 'TabPing: проверка сайта из чужих браузеров',
     tagline: 'Введите адрес. Его проверят браузеры всех, у кого сейчас открыта эта страница.',
@@ -49,6 +52,7 @@ export const T = {
     e_port: 'Разрешены только порты 443 и 8443.', e_private: 'Внутренние и зарезервированные адреса проверять нельзя.', e_off: 'Чтобы запускать проверки, включите свой узел.',
   },
   zh: {
+    dns: 'DNS 解析', s_found: '已解析', s_nx: '域名不存在', s_noip: '域名没有 IP', s_nodns: 'DNS 无响应', e_dnsIp: 'DNS 解析需要输入域名，而不是 IP。', dnsNote: '每个节点通过自己的网络以 HTTPS 查询 Cloudflare、Google 和 AliDNS，并显示最先返回的结果。浏览器无法读取用户运营商的 DNS，因此这里检测不到运营商的 DNS 劫持。“DNS 无响应”表示三者都无法访问。',
     from: '测试来源', all: '所有国家/地区',
     pageTitle: 'TabPing：用大家的浏览器测试网站',
     tagline: '输入一个地址，所有正打开此页面的人都会用自己的浏览器测试它。',
