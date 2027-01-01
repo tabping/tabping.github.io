@@ -103,7 +103,7 @@ function onJob(m) {
 function ask(type, target) {
   if (job) { clearTimeout(job.timer); clients.forEach(c => c.unsubscribe(`${BASE}/r/${job.id}`)); }
   const mine = job = { id: crypto.randomUUID(), type, target, rows: new Map() };
-  const m = { t: 'job', n: me, id: mine.id, type: type === 'icmp' ? 'ping' : type, target, cc: picked.size ? [...picked].slice(0, 50) : undefined };
+  const m = { t: 'job', n: me, id: mine.id, type, target, cc: picked.size ? [...picked].slice(0, 50) : undefined };
   // Publish on each broker only once its own result subscription is live; presence first, so every node knows us.
   clients.forEach(c => c.connected && c.subscribe(`${BASE}/r/${mine.id}`, () => {
     c.publish(ALL, JSON.stringify({ t: 'here', n: me, c: country, y: city }));
@@ -114,38 +114,7 @@ function ask(type, target) {
     mine.over = true;
     renderJob();
   }, WAIT);
-  if (type === 'icmp') realPing(mine);
   renderJob();
-}
-
-// Real ICMP ping, which a browser cannot do: Globalping's own probes run it, in the same countries.
-// Free and keyless, 250 probe-tests an hour per visitor IP, hence at most 15 probes a run.
-const GP = 'https://api.globalping.io/v1/measurements';
-async function realPing(mine) {
-  const online = [...new Set([...nodes.values()].map(n => n.c).filter(Boolean))];
-  const where = (picked.size ? [...picked] : online).slice(0, 5);
-  const call = async (url, opt) => {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10000), referrerPolicy: 'no-referrer', ...opt });
-    if (!r.ok) throw Error(r.status);
-    return r.json();
-  };
-  try {
-    const { id } = await call(GP, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      type: 'ping', target: new URL(mine.target).hostname.replace(/^\[|\]$/g, ''), measurementOptions: { packets: 3 },
-      ...(where.length ? { locations: where.map(c => ({ country: c, limit: 3 })) } : { limit: 5 }) }) });
-    for (let i = 0, m; i < 20 && job === mine && m?.status !== 'finished'; i++) {
-      await new Promise(r => setTimeout(r, 1000));
-      m = await call(`${GP}/${encodeURIComponent(id)}`);
-      m.results.forEach(({ probe: p, result: r }, n) => {
-        const st = r.stats ?? {}, s = r.status === 'in-progress' ? 'wait' : st.rcv > 0 ? 'up' : r.status === 'finished' ? 'noping' : 'gpfail';
-        mine.rows.set('gp:' + n, { s, c: okCountry(p.country), y: okCity(p.city), ms: okMs(st.avg), min: okMs(st.min), lost: okMs(st.total - st.rcv), net: String(p.network).slice(0, 40) });
-      });
-      if (job === mine) renderJob();
-    }
-  } catch (e) {
-    mine.gpErr = e.message === '429' ? 'e_gpLimit' : e.message === '422' ? 'e_gpNone' : 'e_gp';
-    if (job === mine) renderJob();
-  }
 }
 
 function onResult(topic, m) {
@@ -203,16 +172,14 @@ function renderJob() {
   $('title').textContent = job.target.replace('https://', '');
   const waiting = !job.over && (!rows.length || rows.some(([, r]) => r.s === 'wait'));
   $('sum').textContent = !rows.length ? (job.over ? t.none : t.waiting) : t.sum(up.length, rows.length) + (waiting ? t.more : '');
-  $('gpErr').textContent = job.gpErr ? t[job.gpErr] : '';
   $('rows').replaceChildren(...rows.sort((a, b) => (a[1].ms ?? 1e9) - (b[1].ms ?? 1e9)).map(([id, r]) => {
     const tr = document.createElement('tr');
     const ms = r.ms === null || r.s === 'timeout' ? '-' : `${r.ms} ms`;
     const extra = r.s === 'up' && r.min !== null ? `min ${r.min} ms${r.lost ? ` · lost ${r.lost}/3` : ''}` : '';
     const who = el('td', place(r.c, r.y) + (id === me ? ` (${t.you})` : ''));
-    who.append(el('small', r.net ? `${r.net} · Globalping` : id.slice(0, 8), 'ltr'));
+    who.append(el('small', id.slice(0, 8), 'ltr'));
     const time = el('td', ms, 'ltr num');
     time.append(el('small', extra));
-    if (job.type === 'icmp') time.append(el('small', r.net ? 'ICMP' : 'HTTPS'));
     tr.append(who, el('td', t['s_' + r.s], r.s), time);
     return tr;
   }));

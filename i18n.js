@@ -1,7 +1,6 @@
 export const LANGS = { en: 'English', fa: 'فارسی', ru: 'Русский', zh: '中文' };
 export const T = {
   en: {
-    icmp: 'Real ping', gpNote: 'Real ping (ICMP) is sent by Globalping’s servers in the same countries, next to the HTTPS test from people’s browsers. The address you enter is sent to Globalping.', s_noping: 'No ping reply', s_gpfail: 'Ping could not run', e_gpLimit: 'Globalping’s hourly limit is used up. Try real ping again later.', e_gpNone: 'Globalping has no server in the chosen countries.', e_gp: 'Globalping didn’t respond, so there is no real ping this time.',
     from: 'From', all: 'All countries',
     pageTitle: 'TabPing: test a site from other people’s browsers',
     tagline: 'Enter an address. Everyone who has this page open tests it from their own browser.',
@@ -18,7 +17,6 @@ export const T = {
     e_port: 'Only ports 443 and 8443 are allowed.', e_private: 'Private and reserved addresses can’t be tested.', e_off: 'Your own node must be on to run tests.',
   },
   fa: {
-    icmp: 'پینگ واقعی', gpNote: 'پینگ واقعی (ICMP) را سرورهای Globalping از همان کشورها می‌گیرند و کنارش تست HTTPS مرورگر کاربرها هم می‌آید. آدرسی که می‌زنی به Globalping فرستاده می‌شود.', s_noping: 'پینگ جواب نداد', s_gpfail: 'پینگ انجام نشد', e_gpLimit: 'سهمیهٔ ساعتی Globalping تمام شده. پینگ واقعی را بعداً امتحان کن.', e_gpNone: 'Globalping در کشورهای انتخابی سروری ندارد.', e_gp: 'Globalping جواب نداد و این بار پینگ واقعی نداریم.',
     from: 'از کشور', all: 'همهٔ کشورها',
     pageTitle: 'TabPing: تست سایت از مرورگر بقیه',
     tagline: 'آدرس بده؛ هر کسی که الان این صفحه را باز دارد، از مرورگر خودش تستش می‌کند.',
@@ -35,7 +33,6 @@ export const T = {
     e_port: 'فقط پورت‌های 443 و 8443 مجازند.', e_private: 'آدرس‌های داخلی و رزروشده قابل تست نیستند.', e_off: 'برای تست گرفتن باید نود خودت روشن باشد.',
   },
   ru: {
-    icmp: 'Настоящий ping', gpNote: 'Настоящий ping (ICMP) отправляют серверы Globalping из тех же стран, рядом показан тест HTTPS из браузеров людей. Введённый адрес передаётся в Globalping.', s_noping: 'Нет ответа на ping', s_gpfail: 'Ping не выполнен', e_gpLimit: 'Часовой лимит Globalping исчерпан. Попробуйте позже.', e_gpNone: 'У Globalping нет серверов в выбранных странах.', e_gp: 'Globalping не ответил, настоящего ping в этот раз нет.',
     from: 'Откуда', all: 'Все страны',
     pageTitle: 'TabPing: проверка сайта из чужих браузеров',
     tagline: 'Введите адрес. Его проверят браузеры всех, у кого сейчас открыта эта страница.',
@@ -52,7 +49,6 @@ export const T = {
     e_port: 'Разрешены только порты 443 и 8443.', e_private: 'Внутренние и зарезервированные адреса проверять нельзя.', e_off: 'Чтобы запускать проверки, включите свой узел.',
   },
   zh: {
-    icmp: '真实 Ping', gpNote: '真实 Ping（ICMP）由 Globalping 位于相同国家/地区的服务器发出，并与大家浏览器的 HTTPS 测试一起显示。你输入的地址会发送给 Globalping。', s_noping: 'Ping 无响应', s_gpfail: 'Ping 未能执行', e_gpLimit: 'Globalping 的每小时额度已用完，请稍后再试。', e_gpNone: 'Globalping 在所选国家/地区没有服务器。', e_gp: 'Globalping 没有响应，本次没有真实 Ping 结果。',
     from: '测试来源', all: '所有国家/地区',
     pageTitle: 'TabPing：用大家的浏览器测试网站',
     tagline: '输入一个地址，所有正打开此页面的人都会用自己的浏览器测试它。',
